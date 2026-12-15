@@ -34,11 +34,21 @@ jobs:
         env:
           GL_VER: ${{ inputs.gamelibs_version }}
         run: |
+          set -o pipefail
           ARGS=""
           if [ -n "$GL_VER" ]; then ARGS="-p:GameLibsVersion=$GL_VER"; fi
-          dotnet build BellheartArena.csproj -c Release $ARGS \
+          { dotnet build BellheartArena.csproj -c Release $ARGS \
             || { echo "Premier essai échoué, nouvel essai avec Newtonsoft.Json"; \
-                 dotnet build BellheartArena.csproj -c Release $ARGS -p:ExtraNewtonsoft=true; }
+                 dotnet build BellheartArena.csproj -c Release $ARGS -p:ExtraNewtonsoft=true; }; } 2>&1 | tee build.log
+
+      - name: Résumé des erreurs
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          echo "### Erreurs de compilation" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error (CS|NU|MSB)" build.log | sed -E 's#^.*/src/#src/#; s#\[/.*$##' | sort -u | head -80 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Assembler le dossier à copier dans le jeu
         run: |
