@@ -1,0 +1,52 @@
+name: Compiler le mod
+
+on:
+  workflow_dispatch:
+    inputs:
+      gamelibs_version:
+        description: "Version de Silksong.GameLibs (vide = valeur par défaut)"
+        required: false
+        default: ""
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Décompresser le projet
+        run: |
+          unzip -q BellheartArena-1.2.1-fr.zip -d projet
+          echo "PROJECT_DIR=$(dirname "$(find projet -name BellheartArena.csproj | head -1)")" >> "$GITHUB_ENV"
+
+      - name: Versions de GameLibs disponibles (info)
+        run: |
+          curl -sSf https://api.nuget.org/v3-flatcontainer/silksong.gamelibs/index.json | tr ',' '\n' | tail -15 || true
+
+      - name: Compiler
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          GL_VER: ${{ inputs.gamelibs_version }}
+        run: |
+          ARGS=""
+          if [ -n "$GL_VER" ]; then ARGS="-p:GameLibsVersion=$GL_VER"; fi
+          dotnet build BellheartArena.csproj -c Release $ARGS \
+            || { echo "Premier essai échoué, nouvel essai avec Newtonsoft.Json"; \
+                 dotnet build BellheartArena.csproj -c Release $ARGS -p:ExtraNewtonsoft=true; }
+
+      - name: Assembler le dossier à copier dans le jeu
+        run: |
+          mkdir -p release/BepInEx/plugins/BellheartArena
+          cp "$PROJECT_DIR"/bin/Release/netstandard2.1/BellheartArena.dll release/BepInEx/plugins/BellheartArena/
+          cp "$PROJECT_DIR"/README.fr.md "$PROJECT_DIR"/LICENSE release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BellheartArena-fr
+          path: release
